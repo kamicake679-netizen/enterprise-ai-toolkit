@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -294,6 +295,17 @@ def _readonly_authorizer(
     return sqlite3.SQLITE_DENY
 
 
+def _allow_all_authorizer(
+    action_code: int,
+    arg1: str | None,
+    arg2: str | None,
+    db_name: str | None,
+    trigger_name: str | None,
+) -> int:
+    """兼容 Python 3.10 sqlite3 的默认放行回调（绕过 `set_authorizer(None)` 失效缺陷）。"""
+    return sqlite3.SQLITE_OK
+
+
 def validate_and_execute_readonly_sql(
     conn: sqlite3.Connection,
     sql: str,
@@ -349,7 +361,11 @@ def validate_and_execute_readonly_sql(
         raise
     finally:
         conn.set_progress_handler(None, 0)
-        conn.set_authorizer(None)
+        # Python 3.10 的 sqlite3.set_authorizer(None) 不会卸载 C 层回调反而导致后续操作报 not authorized
+        if sys.version_info >= (3, 11):
+            conn.set_authorizer(None)
+        else:
+            conn.set_authorizer(_allow_all_authorizer)
 
     truncated = len(raw_rows) > max_rows
     if truncated:

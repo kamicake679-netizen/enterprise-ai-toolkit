@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import re
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -97,13 +98,15 @@ class DataEngine:
         self.timeout_seconds: float = (
             timeout_seconds if timeout_seconds is not None else cfg.sql_timeout_seconds
         )
+        self._lock: threading.RLock = threading.RLock()
         self._conn: sqlite3.Connection = sqlite3.connect(":memory:", check_same_thread=False)
         self._datasets: dict[str, dict[str, Any]] = {}
         self.reload()
 
     def close(self) -> None:
         """关闭内存 SQLite 连接。"""
-        self._conn.close()
+        with self._lock:
+            self._conn.close()
 
     def __enter__(self) -> DataEngine:
         return self
@@ -143,6 +146,10 @@ class DataEngine:
 
     def reload(self) -> dict[str, Any]:
         """重新扫描 `data_dir` 并重建内存 SQLite 分析库。"""
+        with self._lock:
+            return self._reload_locked()
+
+    def _reload_locked(self) -> dict[str, Any]:
         # 重建全新内存连接，彻底清除历史表结构
         try:
             self._conn.close()
@@ -230,64 +237,67 @@ class DataEngine:
 
     def list_datasets(self) -> list[dict[str, Any]]:
         """列出当前内存分析库中所有可用逻辑表及其元信息。"""
-        return [dict(meta) for meta in self._datasets.values()]
+        with self._lock:
+            return [dict(meta) for meta in self._datasets.values()]
 
     def get_dataset_schema(self, table_name: str, sample_rows: int = 3) -> dict[str, Any]:
         """获取指定逻辑表的完整 Schema（列名、类型、行数、空值数及脱敏样例）。"""
-        meta = self._require_table(table_name)
-        limit = max(1, min(sample_rows, 20))
+        with self._lock:
+            meta = self._require_table(table_name)
+            limit = max(1, min(sample_rows, 20))
 
-        pragma_rows = self._conn.execute(f'PRAGMA table_info("{table_name}")').fetchall()
-        total_rows = int(self._conn.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()[0])
+            pragma_rows = self._conn.execute(f'PRAGMA table_info("{table_name}")').fetchall()
+            total_rows = int(self._conn.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()[0])
 
-        # 拉取脱敏样例行
-        sample_cursor = self._conn.execute(f'SELECT * FROM "{table_name}" LIMIT {limit}')
-        col_names = [desc[0] for desc in sample_cursor.description] if sample_cursor.description else []
-        raw_samples = [dict(zip(col_names, row)) for row in sample_cursor.fetchall()]
-        masked_samples = mask_rows(raw_samples)
+            # 拉取脱敏样例行
+            sample_cursor = self._conn.execute(f'SELECT * FROM "{table_name}" LIMIT {limit}')
+            col_names = [desc[0] for desc in sample_cursor.description] if sample_cursor.description else []
+            raw_samples = [dict(zip(col_names, row)) for row in sample_cursor.fetchall()]
+            masked_samples = mask_rows(raw_samples)
 
-        columns_info: list[dict[str, Any]] = []
-        for _, col_name, col_type, _, _, _ in pragma_rows:
-            quoted_col = col_name.replace('"', '""')
-            null_count, distinct_count = self._conn.execute(
-                f'SELECT SUM(CASE WHEN "{quoted_col}" IS NULL THEN 1 ELSE 0 END), '
-                f'COUNT(DISTINCT "{quoted_col}") '
-                f'FROM "{table_name}"'
-            ).fetchone()
-            null_cnt = int(null_count or 0)
-            distinct_cnt = int(distinct_count or 0)
+            columns_info: list[dict[str, Any]] = []
+            for _, col_name, col_type, _, _, _ in pragma_rows:
+                quoted_col = col_name.replace('"', '""')
+                null_count, distinct_count = self._conn.execute(
+                    f'SELECT SUM(CASE WHEN "{quoted_col}" IS NULL THEN 1 ELSE 0 END), '
+                    f'COUNT(DISTINCT "{quoted_col}") '
+                    f'FROM "{table_name}"'
+                ).fetchone()
+                null_cnt = int(null_count or 0)
+                distinct_cnt = int(distinct_count or 0)
 
-            col_samples = [
-                row[col_name]
-                for row in masked_samples
-                if col_name in row and row[col_name] is not None
-            ]
-            columns_info.append(
-                {
-                    "name": col_name,
-                    "type": col_type or "TEXT",
-                    "null_count": null_cnt,
-                    "non_null_count": total_rows - null_cnt,
-                    "distinct_count": distinct_cnt,
-                    "sample_values": col_samples,
-                }
-            )
+                col_samples = [
+                    row[col_name]
+                    for row in masked_samples
+                    if col_name in row and row[col_name] is not None
+                ]
+                columns_info.append(
+                    {
+                        "name": col_name,
+                        "type": col_type or "TEXT",
+                        "null_count": null_cnt,
+                        "non_null_count": total_rows - null_cnt,
+                        "distinct_count": distinct_cnt,
+                        "sample_values": col_samples,
+                    }
+                )
 
-        return {
-            "table_name": table_name,
-            "source_file": meta["source_file"],
-            "source_type": meta["source_type"],
-            "source_section": meta["source_section"],
-            "row_count": total_rows,
-            "column_count": len(columns_info),
-            "columns": columns_info,
-            "sample_rows": masked_samples,
-        }
+            return {
+                "table_name": table_name,
+                "source_file": meta["source_file"],
+                "source_type": meta["source_type"],
+                "source_section": meta["source_section"],
+                "row_count": total_rows,
+                "column_count": len(columns_info),
+                "columns": columns_info,
+                "sample_rows": masked_samples,
+            }
 
     def get_dataset_profile(self, table_name: str, top_k: int = 5) -> dict[str, Any]:
         """获取指定逻辑表的统计画像（数值分布、分类 Top-K 频次、日期范围及重复行统计）。"""
-        meta = self._require_table(table_name)
-        df = pd.read_sql_query(f'SELECT * FROM "{table_name}"', self._conn)
+        with self._lock:
+            meta = self._require_table(table_name)
+            df = pd.read_sql_query(f'SELECT * FROM "{table_name}"', self._conn)
 
         row_count = int(len(df))
         duplicate_rows = int(df.duplicated().sum()) if row_count > 0 else 0
@@ -363,12 +373,13 @@ class DataEngine:
     def execute_query(self, sql: str, max_rows: int | None = None) -> dict[str, Any]:
         """通过三道安全防线执行跨源只读 SQL 查询，返回脱敏且截断后的结果集。"""
         limit = max_rows if max_rows is not None else self.max_rows
-        return validate_and_execute_readonly_sql(
-            self._conn,
-            sql,
-            max_rows=limit,
-            timeout_seconds=self.timeout_seconds,
-        )
+        with self._lock:
+            return validate_and_execute_readonly_sql(
+                self._conn,
+                sql,
+                max_rows=limit,
+                timeout_seconds=self.timeout_seconds,
+            )
 
 
 # ==============================================================================
