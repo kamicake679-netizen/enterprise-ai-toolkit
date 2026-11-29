@@ -28,6 +28,8 @@
 | Step 2 | MCP Server 工具注册与全量单元测试 | 已完成 | `mcp_server/server.py`、`tests/test_security.py`、`tests/test_data_and_chart_engines.py`、`tests/test_mcp_server.py` | 已通过 57 项全量单测与真实 `stdio` 子进程 JSON-RPC 端到端协议验证；修复 Python 3.10 `sqlite3.set_authorizer(None)` 缺陷并补充 `DataEngine` 线程安全锁 |
 | Step 3 | 自动化测试套件与独立 MCP Client 端到端联调脚本 | 已完成 | `tests/test_security.py`、`tests/test_mcp_protocol.py`、`demo_client/mcp_chat_demo.py`、`mcp_server/security.py` | 全量 `pytest -v` 70/70 全绿；完成双层 SQL 拦截（`sql_guard` + SQLite `set_authorizer`）独立单测、官方 `ClientSession`+`stdio_client` 协议验证及多轮 Function Calling 演示客户端（支持 `--demo anomaly`/`--demo sales`/`--prompt`/`--offline`），已完成硅基流动在线实盘闭环验收 |
 | Step 4 | Dify 3 套企业提效工作流测试素材包与保姆级节点搭建指南 | 已完成 | `dify_workflows/README.md`、`dify_workflows/01_hr_resume_screener/*`、`dify_workflows/02_contract_invoice_extractor/*`、`dify_workflows/03_copywriting_compliance/*` | 完成 HR 简历初筛、合同发票稽核、社媒文案合规审查 3 套工作流正/反例素材、完整 Prompt、标准库 Python 代码节点源码与硅基流动接入/DSL 归档指南；所有代码节点源码均已通过 AST 语法、标准库合规及双分支业务逻辑自动化验证 |
+| Step 5 | 开源作品集包装与上线前安全检查 | 已完成 | `README.md`、`AGENTS.md` | 完成面向技术面试官的 `README.md` 与全仓密钥扫描（0 泄漏、`.env` 未入库） |
+| Step 5.5 | 浏览器 Web 工作台与魔搭创空间适配 | 已完成 | `web_demo/app.py`、`web_demo/static/index.html`、`双击启动网页演示.bat`、`tests/test_web_demo.py` | 零新增依赖构建分端自适应 Web 工作台（默认端口 `7860` 适配魔搭创空间，支持在线/离线双模式与真实 MCP SSE 流）；通过 `1280×800` / `390×844` / `375×667` 三视口浏览器实测（0 控制台报错、0 网络失败）及 `pytest -v` 77/77 全绿 |
 
 ---
 
