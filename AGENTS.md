@@ -27,6 +27,7 @@
 | Step 1 | 底层安全沙箱、统一报表数据引擎与中文图表生成模块 | 已完成 | `mcp_server/config.py`、`mcp_server/security.py`、`mcp_server/data_engine.py`、`mcp_server/chart_engine.py`、`mcp_server/__init__.py` | 已通过路径穿越/SQL 注入/超时拦截、跨 Excel+CSV 联表查询与脱敏、4 类高清中文图表视觉验收 |
 | Step 2 | MCP Server 工具注册与全量单元测试 | 已完成 | `mcp_server/server.py`、`tests/test_security.py`、`tests/test_data_and_chart_engines.py`、`tests/test_mcp_server.py` | 已通过 57 项全量单测与真实 `stdio` 子进程 JSON-RPC 端到端协议验证；修复 Python 3.10 `sqlite3.set_authorizer(None)` 缺陷并补充 `DataEngine` 线程安全锁 |
 | Step 3 | 自动化测试套件与独立 MCP Client 端到端联调脚本 | 已完成 | `tests/test_security.py`、`tests/test_mcp_protocol.py`、`demo_client/mcp_chat_demo.py`、`mcp_server/security.py` | 全量 `pytest -v` 70/70 全绿；完成双层 SQL 拦截（`sql_guard` + SQLite `set_authorizer`）独立单测、官方 `ClientSession`+`stdio_client` 协议验证及多轮 Function Calling 演示客户端（支持 `--demo anomaly`/`--demo sales`/`--prompt`/`--offline`），已完成硅基流动在线实盘闭环验收 |
+| Step 4 | Dify 3 套企业提效工作流测试素材包与保姆级节点搭建指南 | 已完成 | `dify_workflows/README.md`、`dify_workflows/01_hr_resume_screener/*`、`dify_workflows/02_contract_invoice_extractor/*`、`dify_workflows/03_copywriting_compliance/*` | 完成 HR 简历初筛、合同发票稽核、社媒文案合规审查 3 套工作流正/反例素材、完整 Prompt、标准库 Python 代码节点源码与硅基流动接入/DSL 归档指南；所有代码节点源码均已通过 AST 语法、标准库合规及双分支业务逻辑自动化验证 |
 
 ---
 
