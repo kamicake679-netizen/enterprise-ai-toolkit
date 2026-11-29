@@ -24,7 +24,8 @@
 | --- | --- | --- | --- | --- |
 | Phase 0 | 初始化 `AGENTS.md` 全局协作规范 | 已完成 | `AGENTS.md` | 预留项目结构与开发红线 |
 | Step 0 | 项目目录初始化、依赖配置与仿真企业经营数据生成 | 已完成 | `.gitignore`、`.env.example`、`requirements.txt`、`pyproject.toml`、`data/scripts/generate_biz_data.py`、`data/business_reports/*` | 已在 `.venv` 中完成依赖安装与数据核验（含 3 项预设业务异常） |
-| Step 1 | 自研 Python MCP Server 开发与单测 | 待开始 | `mcp_server/`、`tests/` | - |
+| Step 1 | 底层安全沙箱、统一报表数据引擎与中文图表生成模块 | 已完成 | `mcp_server/config.py`、`mcp_server/security.py`、`mcp_server/data_engine.py`、`mcp_server/chart_engine.py`、`mcp_server/__init__.py` | 已通过路径穿越/SQL 注入/超时拦截、跨 Excel+CSV 联表查询与脱敏、4 类高清中文图表视觉验收 |
+| Step 2 | MCP Server 工具注册与全量单元测试 | 待开始 | `mcp_server/server.py`、`tests/` | - |
 
 ---
 
