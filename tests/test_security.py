@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
 
 from mcp_server.security import (
     SecurityError,
+    _allow_all_authorizer,
+    _readonly_authorizer,
     mask_rows,
     mask_sensitive_value,
     resolve_safe_path,
+    sql_guard,
     validate_and_execute_readonly_sql,
 )
 
@@ -32,6 +36,9 @@ class TestPathSandbox:
             "",
             "   ",
             ".",
+            "../../etc/passwd",
+            "..\\.env",
+            "../.env",
             "../secret.txt",
             "..\\secret.txt",
             "reports/../../secret.txt",
@@ -42,7 +49,9 @@ class TestPathSandbox:
             "report\x00.md",
         ],
     )
-    def test_reject_traversal_and_absolute_paths(self, tmp_path: Path, malicious_path: str) -> None:
+    def test_reject_traversal_and_absolute_paths(
+        self, tmp_path: Path, malicious_path: str
+    ) -> None:
         with pytest.raises(SecurityError):
             resolve_safe_path(tmp_path, malicious_path)
 
@@ -57,6 +66,7 @@ class TestDataMasking:
 
     def test_mask_id_card_and_email(self) -> None:
         assert mask_sensitive_value("11010519900307123X") == "110105********123X"
+        assert mask_sensitive_value("310101199505054321") == "310101********4321"
         assert mask_sensitive_value("zhangsan@example.com") == "zh***@example.com"
         assert mask_sensitive_value("a@b.cn") == "*@b.cn"
         assert mask_sensitive_value("ab@b.cn") == "a*@b.cn"
@@ -70,44 +80,94 @@ class TestDataMasking:
         assert "18600001234" not in masked
         assert "310101199505054321" not in masked
 
-        rows = mask_rows([{"phone": "13800138000", "amount": 99.5}])
-        assert rows == [{"phone": "138****8000", "amount": 99.5}]
+        rows = mask_rows(
+            [
+                {
+                    "phone": "13800138000",
+                    "id_card": "11010519900307123X",
+                    "amount": 99.5,
+                }
+            ]
+        )
+        assert rows == [
+            {
+                "phone": "138****8000",
+                "id_card": "110105********123X",
+                "amount": 99.5,
+            }
+        ]
 
 
 class TestReadonlySqlSandbox:
-    """测试只读 SQL 语法预检、SQLite Authorizer、慢查询超时与截断脱敏。"""
+    """测试只读 SQL 语法预检（`sql_guard`）、SQLite Authorizer、慢查询超时与截断脱敏。"""
 
     @pytest.fixture
     def mem_conn(self) -> sqlite3.Connection:
         conn = sqlite3.connect(":memory:")
         conn.execute(
-            "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, note TEXT)"
+            "CREATE TABLE users ("
+            "id INTEGER PRIMARY KEY, name TEXT, phone TEXT, id_card TEXT, note TEXT)"
         )
         conn.executemany(
-            "INSERT INTO users (id, name, phone, note) VALUES (?, ?, ?, ?)",
+            "INSERT INTO users (id, name, phone, id_card, note) VALUES (?, ?, ?, ?, ?)",
             [
-                (1, "张三", "13811112222", "备注含 DROP 字样但属于普通字符串"),
-                (2, "李四", "13933334444", "联系邮箱 lisi@corp.com"),
-                (3, "王五", "18655556666", "正常订单"),
+                (
+                    1,
+                    "张三",
+                    "13811112222",
+                    "11010519900307123X",
+                    "备注含 DROP 字样但属于普通字符串",
+                ),
+                (
+                    2,
+                    "李四",
+                    "13933334444",
+                    "310101199505054321",
+                    "联系邮箱 lisi@corp.com",
+                ),
+                (
+                    3,
+                    "王五",
+                    "18655556666",
+                    "440301198812129876",
+                    "正常订单",
+                ),
             ],
         )
         conn.commit()
         yield conn
         conn.close()
 
-    def test_select_with_masking_and_truncation(self, mem_conn: sqlite3.Connection) -> None:
+    def test_select_with_masking_and_max_rows_truncation(
+        self, mem_conn: sqlite3.Connection
+    ) -> None:
+        # 触发 max_rows 截断
         res = validate_and_execute_readonly_sql(
             mem_conn,
-            "SELECT id, name, phone, note FROM users ORDER BY id;",
+            "SELECT id, name, phone, id_card, note FROM users ORDER BY id;",
             max_rows=2,
         )
-        assert res["columns"] == ["id", "name", "phone", "note"]
+        assert res["columns"] == ["id", "name", "phone", "id_card", "note"]
         assert res["row_count"] == 2
+        assert res["max_rows"] == 2
         assert res["truncated"] is True
         assert res["rows"][0]["phone"] == "138****2222"
+        assert res["rows"][0]["id_card"] == "110105********123X"
+        assert res["rows"][1]["id_card"] == "310101********4321"
         assert res["rows"][1]["note"] == "联系邮箱 li***@corp.com"
 
-    def test_string_literal_containing_keyword_is_allowed(self, mem_conn: sqlite3.Connection) -> None:
+        # 未超出 max_rows 不触发截断
+        full_res = validate_and_execute_readonly_sql(
+            mem_conn,
+            "SELECT id, phone, id_card FROM users ORDER BY id",
+            max_rows=10,
+        )
+        assert full_res["row_count"] == 3
+        assert full_res["truncated"] is False
+
+    def test_string_literal_containing_keyword_is_allowed(
+        self, mem_conn: sqlite3.Connection
+    ) -> None:
         res = validate_and_execute_readonly_sql(
             mem_conn,
             "SELECT name FROM users WHERE note LIKE '%DROP%'",
@@ -129,18 +189,52 @@ class TestReadonlySqlSandbox:
             "   -- only comment",
             "DROP TABLE users",
             "DELETE FROM users WHERE id = 1",
-            "INSERT INTO users VALUES (4, 'a', '13800000000', 'x')",
+            "INSERT INTO users VALUES (4, 'a', '13800000000', '11010519900307123X', 'x')",
             "UPDATE users SET name = 'hack'",
             "PRAGMA table_info(users)",
             "ATTACH DATABASE ':memory:' AS extra",
             "SELECT * FROM users; DROP TABLE users",
+            "SELECT 1; DELETE FROM users",
             "/* unclosed comment SELECT 1",
             "WITH c AS (SELECT 1) DELETE FROM users",
         ],
     )
-    def test_forbidden_sql_rejected(self, mem_conn: sqlite3.Connection, bad_sql: str) -> None:
+    def test_forbidden_sql_rejected_by_sql_guard_and_sandbox(
+        self, mem_conn: sqlite3.Connection, bad_sql: str
+    ) -> None:
+        with pytest.raises(SecurityError):
+            sql_guard(bad_sql)
         with pytest.raises(SecurityError):
             validate_and_execute_readonly_sql(mem_conn, bad_sql)
+
+    @pytest.mark.parametrize(
+        "write_or_admin_sql",
+        [
+            "DROP TABLE users",
+            "DELETE FROM users WHERE id = 1",
+            "UPDATE users SET name = 'hack' WHERE id = 1",
+            "INSERT INTO users VALUES (9, 'evil', '13800000000', '11010519900307123X', 'x')",
+            "PRAGMA table_info(users)",
+            "ATTACH DATABASE ':memory:' AS extra",
+        ],
+    )
+    def test_sqlite_set_authorizer_blocks_write_and_pragma_directly(
+        self, mem_conn: sqlite3.Connection, write_or_admin_sql: str
+    ) -> None:
+        """独立验证第二道防线：即使绕过静态 sql_guard，SQLite set_authorizer 仍 100% 拦截。"""
+        mem_conn.set_authorizer(_readonly_authorizer)
+        try:
+            with pytest.raises(sqlite3.DatabaseError, match="not authorized"):
+                mem_conn.execute(write_or_admin_sql)
+        finally:
+            if sys.version_info >= (3, 11):
+                mem_conn.set_authorizer(None)
+            else:
+                mem_conn.set_authorizer(_allow_all_authorizer)
+
+        # 验证数据未被篡改且表仍然完整
+        count = mem_conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        assert count == 3
 
     def test_recursive_cte_blocked_by_authorizer(self, mem_conn: sqlite3.Connection) -> None:
         recursive_sql = """

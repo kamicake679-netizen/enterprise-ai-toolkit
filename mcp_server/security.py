@@ -244,8 +244,8 @@ def _strip_comments_and_extract_structure(sql: str) -> tuple[str, str]:
     return "".join(cleaned_chars).strip(), "".join(struct_chars).strip()
 
 
-def _precheck_readonly_sql(sql: str) -> str:
-    """对 SQL 进行静态只读预检，返回去除注释与尾部单分号后的可执行 SQL。"""
+def sql_guard(sql: str) -> str:
+    """对 SQL 进行静态只读预检（第一道防线），返回去除注释与尾部单分号后的可执行 SQL。"""
     if not isinstance(sql, str) or not sql.strip():
         raise SecurityError("SQL 语句不能为空。")
 
@@ -280,6 +280,10 @@ def _precheck_readonly_sql(sql: str) -> str:
         raise SecurityError(f"检测到禁止执行的 SQL 关键字：{forbidden.group(0).upper()}")
 
     return cleaned_sql
+
+
+# 保留内部历史名称兼容引用
+_precheck_readonly_sql = sql_guard
 
 
 def _readonly_authorizer(
