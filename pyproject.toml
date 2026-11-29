@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "enterprise-ai-toolkit"
+version = "0.1.0"
+description = "企业业务提效工作流矩阵：自研 Python MCP Server + Dify 企业工作流"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.6.0",
+    "pandas>=2.2.0",
+    "openpyxl>=3.1.2",
+    "matplotlib>=3.8.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.2.0",
+    "python-dotenv>=1.0.1",
+    "openai>=1.30.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

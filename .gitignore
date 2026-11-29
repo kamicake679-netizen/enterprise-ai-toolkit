@@ -1,0 +1,36 @@
+# 环境变量与密钥（严禁入库）
+.env
+.env.*
+!.env.example
+
+# Python 虚拟环境与缓存
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# 运行输出产物
+outputs/*.png
+outputs/*.md
+outputs/*.jpg
+outputs/*.jpeg
+outputs/*.svg
+outputs/*.pdf
+outputs/*.html
+outputs/*.csv
+outputs/*.xlsx
+
+# IDE 与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
