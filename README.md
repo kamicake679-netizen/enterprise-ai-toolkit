@@ -93,7 +93,7 @@ flowchart LR
 ### 0. 环境初始化（Python 3.10+）
 
 ```powershell
-cd d:\Antigravity\enterprise-ai-toolkit
+cd <path-to-repo>
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
@@ -109,7 +109,7 @@ copy .env.example .env
 - **Windows 双击直开**：在资源管理器中直接双击项目根目录的 **[`双击启动网页演示.bat`](./双击启动网页演示.bat)**，自动启动服务并在浏览器打开 `http://127.0.0.1:7860`。
 - **命令行启动**（支持环境变量 `PORT`，默认 `7860`，适配魔搭创空间部署）：
   ```powershell
-  cd d:\Antigravity\enterprise-ai-toolkit
+  cd <path-to-repo>
   .\.venv\Scripts\python.exe -m web_demo.app --host 127.0.0.1 --port 7860 --open
   ```
 - **亮点**：桌面端提供双栏对话 + 实时 MCP 工具调用轨迹/耗时/数据资产面板；移动端（`≤ 980px`）自动切换纯净用户态与按需底部抽屉；内置「在线大模型」与「免密钥快速演示」双模式（零 Key 亦可一键体验经营异常排查、月度渠道 ROI 复盘与三层安全防线实测）。
@@ -119,7 +119,7 @@ copy .env.example .env
 使用硅基流动 OpenAI 兼容接口（默认 `deepseek-ai/DeepSeek-V3`），真实拉起本地 MCP Server 子进程完成多轮 Function Calling 闭环：
 
 ```powershell
-cd d:\Antigravity\enterprise-ai-toolkit
+cd <path-to-repo>
 
 # 1. 跨源经营异常排查审计（自动定位 2026-10 退货率飙升 SKU、抖音 ROI 倒挂、断货高危预警并画图）
 .\.venv\Scripts\python.exe demo_client/mcp_chat_demo.py --demo anomaly
@@ -136,13 +136,13 @@ cd d:\Antigravity\enterprise-ai-toolkit
 
 ### 方式三：Cursor / Claude Desktop / OpenCode / Antigravity 本地 `stdio` 挂载
 
-在客户端的 `mcpServers` 配置文件中加入以下片段（请将路径替换为你的本地绝对路径）：
+在客户端的 `mcpServers` 配置文件中加入以下片段（请将 `<path-to-repo>` 替换为你的本地项目绝对路径）：
 
 ```json
 {
   "mcpServers": {
     "biz-report-mcp": {
-      "command": "d:/Antigravity/enterprise-ai-toolkit/.venv/Scripts/python.exe",
+      "command": "<path-to-repo>/.venv/Scripts/python.exe",
       "args": [
         "-m",
         "mcp_server.server",
@@ -150,8 +150,8 @@ cd d:\Antigravity\enterprise-ai-toolkit
         "stdio"
       ],
       "env": {
-        "MCP_DATA_DIR": "d:/Antigravity/enterprise-ai-toolkit/data/business_reports",
-        "MCP_OUTPUT_DIR": "d:/Antigravity/enterprise-ai-toolkit/outputs"
+        "MCP_DATA_DIR": "<path-to-repo>/data/business_reports",
+        "MCP_OUTPUT_DIR": "<path-to-repo>/outputs"
       }
     }
   }
@@ -161,7 +161,7 @@ cd d:\Antigravity\enterprise-ai-toolkit
 ### 方式四：`streamable-http` 远程模式（供 Dify MCP 插件接入）
 
 ```powershell
-cd d:\Antigravity\enterprise-ai-toolkit
+cd <path-to-repo>
 .\.venv\Scripts\python.exe -m mcp_server.server --transport streamable-http --host 127.0.0.1 --port 8000
 ```
 
